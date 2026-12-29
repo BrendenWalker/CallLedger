@@ -1,0 +1,21 @@
+# Defense in depth only; keep real data outside the workspace.
+**/*.db*
+**/*.sqlite*
+**/*.storedata*
+**/*.amr
+**/*.mov
+**/*.MOV
+**/*.m4a
+**/*.wav
+**/*.caf
+**/*.aac
+**/*.mp4
+**/*.transcript
+**/*.log
+**/.env*
+/evidence/
+/data/
+/workspace/
+/reports/
+/exports/
+/private/

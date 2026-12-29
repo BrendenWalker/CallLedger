@@ -1,0 +1,3 @@
+# macOS call history
+
+Observed database `~/Library/Application Support/CallHistoryDB/CallHistory.storedata`, opened by Phone, callservicesd and CallHistory helpers. Relevant ZCALLRECORD columns: ZUNIQUE_ID, ZDATE, ZDURATION, ZADDRESS, ZORIGINATED, ZANSWERED, ZHASMESSAGE, ZCALLTYPE, ZISO_COUNTRY_CODE, ZLOCATION, ZSERVICE_PROVIDER, ZJUNKCONFIDENCE, ZJUNKIDENTIFICATIONCATEGORY, ZVERIFICATIONSTATUS, ZFILTERED_OUT_REASON, ZCOMMUNICATIONTRUSTSCORE, ZBLOCKEDBYEXTENSION, ZBLOCKEDBYEXTENSIONNAME. Additional handle and relationship tables exist. No evidence that verification codes directly represent STIR/SHAKEN. Country code is not proof of origin. Low observed correlation means message analysis cannot depend on call history.

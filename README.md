@@ -1,0 +1,21 @@
+# CallLedger
+
+**Your calls. Your data. Your evidence.**
+
+CallLedger is an early-stage open-source project for local voicemail archival and telecommunications abuse analysis on macOS. Its goal is to export your own synchronized voicemail, transcripts and metadata without iPhone backups or cloud processing, then help identify recurring unsolicited calling campaigns.
+
+## Status
+
+Research/bootstrap only. Local database and media directory access has been demonstrated on macOS 26.6.2; recording-to-record mapping, transcript decoding and bulk export are not implemented. Deleted-message recovery is unproven. Call history may be incomplete.
+
+## Getting started
+
+Read [the development guide](docs/development.md), [roadmap](docs/roadmap.md) and [research findings](docs/research/feasibility-assessment.md). AI-assisted contributors should start with [AGENTS.md](AGENTS.md) and [the handoff](docs/cursor-handoff.md).
+
+The optional read-only diagnostics in `scripts/` require authorized access to protected macOS data. Review [privacy and security](docs/privacy-and-security.md) first. Run them in a standalone Terminal, not an AI agent terminal. No runtime data belongs in this repository.
+
+## Principles
+
+Local-only operation, no telemetry, no accounts, no root privileges, no changes to Apple source records. Evidence integrity is not a guarantee of legal admissibility. Not affiliated with Apple.
+
+Licensed under Apache-2.0. See [LICENSE](LICENSE).

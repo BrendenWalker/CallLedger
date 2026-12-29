@@ -1,0 +1,5 @@
+# Architecture
+
+Proposed boundaries: macOS source adapter -> normalized acquisition records -> local archive -> analysis -> reports. Keep source-specific parsing isolated and versioned. Start with Python standard library (sqlite3, plistlib, pathlib, uuid, hashlib). Use SQLite read-only URI connections and query_only; use SQLite backup API for consistent snapshots when needed, not naive copies of live WAL databases. Snapshots contain sensitive data and require explicit approval and external storage. Database and asset snapshots are not inherently atomic together: detect missing or changed assets and report them.
+
+Future archive fields: source record UUID, call UUID, source schema/build, raw and validated UTC timestamps, duration, raw sender, mailbox/message codes, deletion state, transcript raw/decoded status, asset reference, media hash, acquisition timestamp and provenance. Never infer missing values. Preserve raw codes. Deduplicate events by validated stable identity, not media hash. Keep call history optional; correlate only verified identifiers or explicitly labeled candidate matches. Storage schema and CLI contract are deferred until M1.

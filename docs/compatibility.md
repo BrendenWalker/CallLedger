@@ -1,0 +1,3 @@
+# Compatibility
+
+Observed environment: macOS 26.6.2 (25G83), arm64, Phone 1.0; iPhone 15, reported iOS 27.3, Live Voicemail and iCloud Phone & FaceTime enabled. Authorized Terminal access to local databases and asset directory demonstrated. UI displayed deleted messages with playable audio and transcripts. No other OS versions tested. No exporter tested. Undocumented schemas may change; check required tables, columns, types and reference formats before acquisition. Unknown versions should warn and unsupported schemas fail closed. Do not infer complete iCloud or carrier history from the local cache.
