@@ -1,8 +1,7 @@
 """Local decoder for one exported voicemail transcript archive.
 
-Review this file before running it. Run it in a standalone Terminal, not an
-IDE agent. The decoded text is printed only in that Terminal. Do not paste
-the text into an agent, issue, or repository.
+Review this file before running it. An authorized agent session may run it.
+Keep decoded text out of Git, issues, and the repository.
 
     python -m callledger.decode_transcript --transcript PATH --summary PATH
 
@@ -38,6 +37,7 @@ _ALLOWED_CLASSES = frozenset(
         "NSAttributedString",
         "NSMutableAttributedString",
         "TUCaption",
+        "VMVoicemailTranscript",
     }
 )
 
@@ -65,7 +65,7 @@ class DecodeUnsupported(Exception):
 
 
 def decode_transcript(path: Path) -> tuple[str, dict[str, object]]:
-    """Return decoded text and a sanitized summary. Text is for local display only."""
+    """Return decoded text and a sanitized summary. Keep text out of Git."""
     blob = _read_transcript(path)
     try:
         archive = plistlib.loads(blob)
@@ -229,6 +229,13 @@ def _resolve(value: object, objects: list[object], depth: int, visiting: set[int
             if isinstance(text, str):
                 return text
             raise DecodeUnsupported({"status": "failed", "reason": "unreadable_caption"})
+        if class_name == "VMVoicemailTranscript":
+            text = _resolve(value.get("transcriptionString"), objects, depth + 1, visiting)
+            if isinstance(text, str) and text:
+                return text
+            raise DecodeUnsupported(
+                {"status": "failed", "reason": "unreadable_transcription_string"}
+            )
         return {
             key: _resolve(child, objects, depth + 1, visiting)
             for key, child in value.items()

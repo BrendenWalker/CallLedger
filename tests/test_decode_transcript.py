@@ -82,6 +82,58 @@ def test_tucaption_root_decodes_text(tmp_path: Path):
     assert TEXT not in json.dumps(summary)
 
 
+def _vm_transcript(text: object = TEXT, include_text: bool = True) -> bytes:
+    root = {
+        "$class": plistlib.UID(4),
+        "confidence": 0.9,
+        "confidenceRating": 1,
+        "segments": plistlib.UID(3),
+    }
+    if include_text:
+        root["transcriptionString"] = plistlib.UID(2)
+    return _archive(
+        [
+            "$null",
+            root,
+            text,
+            {"$class": plistlib.UID(5), "NS.objects": []},
+            {
+                "$classname": "VMVoicemailTranscript",
+                "$classes": ["VMVoicemailTranscript", "NSObject"],
+            },
+            {"$classname": "NSArray", "$classes": ["NSArray", "NSObject"]},
+        ]
+    )
+
+
+def test_vm_voicemail_transcript_decodes_transcription_string(tmp_path: Path):
+    path = tmp_path / "transcript.bplist"
+    path.write_bytes(_vm_transcript())
+    text, summary = decode_transcript(path)
+    assert text == TEXT
+    assert summary["caption_count"] == 0
+    assert summary["root_class"] == "VMVoicemailTranscript"
+    assert summary["chars"] == len(TEXT)
+    assert TEXT not in json.dumps(summary)
+
+
+def test_vm_voicemail_transcript_requires_transcription_string(tmp_path: Path):
+    path = tmp_path / "transcript.bplist"
+    path.write_bytes(_vm_transcript(include_text=False))
+    with pytest.raises(DecodeUnsupported) as caught:
+        decode_transcript(path)
+    assert caught.value.summary["reason"] == "unreadable_transcription_string"
+    assert TEXT not in json.dumps(caught.value.summary)
+
+
+def test_vm_voicemail_transcript_rejects_empty_transcription_string(tmp_path: Path):
+    path = tmp_path / "transcript.bplist"
+    path.write_bytes(_vm_transcript(text=""))
+    with pytest.raises(DecodeUnsupported) as caught:
+        decode_transcript(path)
+    assert caught.value.summary["reason"] == "unreadable_transcription_string"
+
+
 def test_unknown_class_fails_closed(tmp_path: Path):
     path = tmp_path / "transcript.bplist"
     path.write_bytes(

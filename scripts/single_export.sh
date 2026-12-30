@@ -1,6 +1,6 @@
 #!/bin/bash
 # Read-only single-record export. Review src/callledger/single_export.py first.
-# Run in authorized standalone Terminal, not an IDE agent.
+# An authorized agent session may run this.
 # Copies original bytes to a private directory outside this repository.
 # Writes only a sanitized result JSON for review. No default store path.
 set -eu

@@ -1,7 +1,7 @@
 """Read-only single-record export for one authorized voicemail.
 
-Review this file before running it. Run it in a standalone Terminal, not an
-IDE agent. Pass every path yourself; there is no default store location.
+Review this file before running it. An authorized agent session may run it.
+Pass every path yourself; there is no default store location.
 
     python -m callledger.single_export --db PATH --assets PATH \\
         --ui-time 'YYYY-MM-DD HH:MM' --output-dir DIR --result PATH

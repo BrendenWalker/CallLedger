@@ -1,7 +1,7 @@
 # Open questions
 
 - What does the 64-byte `ZMESSAGEFILE` UUID identify? It is not the asset filename. Local files resolve from `ZRECORDUUID`.
-- What does `ZTRANSCRIPTDATA` contain? It appears only with `ZTRANSCRIPT`, is not a plist or common compressed stream, and holds no same-row UUID. `ZTRANSCRIPT` is an NSKeyedArchiver of `TUCaption` values and is sufficient for the compared Phone text.
+- What does `ZTRANSCRIPTDATA` contain? It appears only with `ZTRANSCRIPT`, is not a plist or common compressed stream, and holds no same-row UUID. Compared MOV messages used `TUCaption` archives. AMR `transcript` rows used `VMVoicemailTranscript.transcriptionString`, and a local Phone comparison confirmed that text.
 - Why do four shared record UUIDs keep an AMR sibling and a MOV filetype on the message 0 row, but no MOV file?
 - Why do the two rows that share a record UUID have different durations and modified times?
 - Are all timestamp columns Core Data epoch, or only `ZDATECREATED` on the compared row? `ZDATEDELETED` and `ZDATEMODIFIED` also fell in the Core Data epoch window on this device. Record UUID byte order matched asset filenames; little-endian did not.

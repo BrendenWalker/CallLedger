@@ -1,7 +1,7 @@
 """Read-only structural probe for one authorized message store.
 
-Review this file before running it. Run it in a standalone Terminal, not an
-IDE agent. Pass both paths yourself; there is no default location.
+Review this file before running it. An authorized agent session may run it.
+Pass both paths yourself; there is no default location.
 
     python -m callledger.structural_probe --db PATH --assets PATH
 

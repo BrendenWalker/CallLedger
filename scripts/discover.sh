@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run only in authorized standalone Terminal. No personal record contents.
+# Authorized read-only discovery. No personal record contents.
 set -eu
 store="$HOME/Library/Group Containers/group.com.apple.FaceTime/com.apple.facetimemessagestored/Data Store"
 sw_vers
