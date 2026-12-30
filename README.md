@@ -6,11 +6,11 @@ CallLedger is an early-stage open-source project for local voicemail archival an
 
 ## Status
 
-M1 single-record proof and one-device review are in place on one authorized Mac. A live row can be selected by Phone time, its files located by `ZRECORDUUID`, and the original audio plus decoded transcript checked against Phone. On that device, live mailbox 1 matched Spam and live mailbox 2 matched Deleted. Bulk export copies those live rows in place and reports deletion-dated tombstones without undelete. On that device, bulk export and both observed transcript archive shapes were checked locally. Call history may be incomplete.
+M1 single-record proof, one-device review, M2 bulk export, and M3 archive ingest are in place on one authorized Mac. Live rows are located by `ZRECORDUUID`, copied read-only, and decoded from both observed transcript archive shapes. On that device, live mailbox 2 matched Phone Deleted. After Phone retained only unsolicited messages, bulk export copied 82 live rows and archive ingest stored 177 events. Re-ingest of the same export left those events unchanged. A later export with one additional voicemail added one event. Call history may be incomplete.
 
 ## Getting started
 
-Read [the development guide](docs/development.md), [roadmap](docs/roadmap.md) and [research findings](docs/research/feasibility-assessment.md). AI-assisted contributors should start with [AGENTS.md](AGENTS.md) and [the handoff](docs/cursor-handoff.md).
+Read [the development guide](docs/development.md), [roadmap](docs/roadmap.md) and [research findings](docs/research/feasibility-assessment.md). AI-assisted contributors should start with [AGENTS.md](AGENTS.md).
 
 The optional read-only diagnostics in `scripts/` require authorized access to protected macOS data. Review [privacy and security](docs/privacy-and-security.md) first. An authorized agent session may inspect the private export. No runtime data belongs in this repository.
 

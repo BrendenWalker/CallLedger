@@ -32,4 +32,23 @@ Same device, later December 2026 snapshot. Phone then listed 4 Spam items and 12
 - `ZTRANSCRIPT` and `ZTRANSCRIPTDATA` were present together on 118 rows and absent together on 59 rows. The 118 data blobs were opaque, uncompressed by gzip/zlib/bz2/lzma, medium entropy, and free of same-row or asset UUIDs. One blob was valid UTF-8. Encoding remains unidentified.
 - Each of the seven shared record UUIDs joined one call UUID and one created time to a mailbox 2 message 0 / MOV row and a message 1 / AMR row. Both rows had transcripts. Durations, modified times, and `ZMESSAGEFILE` values differed. Three pairs kept `amr+mov+plist`. Four pairs kept only `amr+plist`.
 
-Conclusion: one authorized message can be resolved to audio and a decoded transcript without modifying Apple data. Live Phone Spam and Deleted items map to mailbox codes on this device. Tombstones, missing MOV siblings, and unidentified `ZMESSAGEFILE` / `ZTRANSCRIPTDATA` must be reported rather than guessed. Bulk export ran on this device. After `VMVoicemailTranscript` support, the AMR transcript archives decoded and a local Phone comparison confirmed the text. Call history must be optional. No raw records or personal identifiers are retained in this repository.
+## M2 fresh export after Phone retained only unsolicited messages
+
+Same device, later December 2026 snapshot. Counts moved after messages were removed in Phone, so they are not the earlier censuses.
+
+- 177 rows remained, all mailbox 2: 82 live referenced rows and 95 deletion-dated tombstones.
+- Live rows were 75 message 0 / MOV / `plist` and 7 message 1 / AMR / `transcript`. All 82 had assets and decoded transcripts. No live row was missing an asset. No record UUID was shared.
+- The export copied 82 file sets and 164 files. Source and copy hashes matched.
+- Phone then listed 82 Deleted items and no other voicemail category.
+
+## M3 archive ingest on this device
+
+Same device, later December 2026. Counts are a snapshot, not a completeness guarantee.
+
+- A fresh bulk export matched the post-cleanup M2 census: 177 rows, all mailbox 2; 82 live referenced rows and 95 tombstones; 82 file sets and 164 files; matching hashes; 82 transcripts decoded.
+- Archive ingest of that export created 177 events: 82 live and 95 tombstones. Identity was unique for every row. 82 derived transcripts were written. Original objects were stored by SHA-256. Result JSON stayed aggregate-only.
+- Re-ingest of the same export left 177 events unchanged, added 0 objects, and wrote a second receipt.
+- After one additional voicemail, a new export had 178 rows: the previous 177 mailbox 2 rows plus 1 live mailbox 0 / message 0 / MOV row with a decoded transcript. Ingest into the same archive added 1 event and left 177 unchanged. Archive totals were 178 events, 83 live, 95 tombstones, and 83 derived transcripts.
+- Interrupted-run recovery was checked with synthetic tests, not by killing a live ingest on this device.
+
+Conclusion: one authorized message can be resolved to audio and a decoded transcript without modifying Apple data. Live Phone Spam and Deleted items map to mailbox codes on this device. Tombstones, missing MOV siblings, and unidentified `ZMESSAGEFILE` / `ZTRANSCRIPTDATA` must be reported rather than guessed. Bulk export and incremental archive ingest are complete on this device. Call history must be optional. No raw records or personal identifiers are retained in this repository.

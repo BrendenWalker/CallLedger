@@ -1,6 +1,6 @@
 # macOS message store
 
-Observed service: facetimemessagestored. Root: `~/Library/Group Containers/group.com.apple.FaceTime/com.apple.facetimemessagestored/Data Store/`. Primary SQLite database `FaceTimeMessageStore-local.sqlitedb`, companion `FaceTimeMessageStore-local-properties.sqlitedb`, WAL/SHM files, `Assets/`, `assetFile.cache`, support directories and temporary store. A live asset is `Assets/<first two hex digits of ZRECORDUUID>/<ZRECORDUUID>.<suffix>`. `ZMESSAGEFILE` is a separate 64-byte reference and is not the filename.
+Observed service: facetimemessagestored. Root: `~/Library/Group Containers/group.com.apple.FaceTime/com.apple.facetimemessagestored/Data Store/`. Primary SQLite database `FaceTimeMessageStore-local.sqlitedb`, companion `FaceTimeMessageStore-local-properties.sqlitedb`, WAL/SHM files, `Assets/`, `assetFile.cache`, support directories and temporary store. A live asset is `Assets/<first two hex digits of ZRECORDUUID>/<ZRECORDUUID>.<suffix>`. `ZMESSAGEFILE` is a separate 64-byte reference and is not the filename. On this device, bytes 12–27 of that record were a raw UUID and bytes 28–63 were the same UUID as uppercase hyphenated text. That UUID matched no asset basename, record UUID, call UUID, conversation id, reminder UUID, sidecar plist, or `assetFile.cache` entry. SQLite reads use `mode=ro` and `PRAGMA query_only=ON`. `immutable=1` can skip the WAL.
 
 Relevant observed columns in ZSTOREDMESSAGE:
 
