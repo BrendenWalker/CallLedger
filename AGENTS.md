@@ -11,4 +11,4 @@ Read docs/research/feasibility-assessment.md, docs/privacy-and-security.md, docs
 - Treat undocumented schemas and enum values as version-specific observations. Fail closed on unsupported schemas.
 - Keep acquisition separate from archive, analysis and reporting. Avoid speculative dependencies and features.
 - Use synthetic tests, run pytest and ruff, document decisions and report blockers. Do not commit or push without user instruction.
-- The single-record proof, one-device review, M2 bulk export, and M3 archive ingest are done. Do not start deleted-message recovery or a `ZMESSAGEFILE` decoder until the user asks.
+- The single-record proof, one-device review, M2 bulk export, M3 archive ingest, and a one-device M4 analysis pass are done. Candidate clusters from that pass remain unreviewed. Do not start deleted-message recovery or a `ZMESSAGEFILE` decoder until the user asks.

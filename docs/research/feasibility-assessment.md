@@ -51,4 +51,16 @@ Same device, later December 2026. Counts are a snapshot, not a completeness guar
 - After one additional voicemail, a new export had 178 rows: the previous 177 mailbox 2 rows plus 1 live mailbox 0 / message 0 / MOV row with a decoded transcript. Ingest into the same archive added 1 event and left 177 unchanged. Archive totals were 178 events, 83 live, 95 tombstones, and 83 derived transcripts.
 - Interrupted-run recovery was checked with synthetic tests, not by killing a live ingest on this device.
 
-Conclusion: one authorized message can be resolved to audio and a decoded transcript without modifying Apple data. Live Phone Spam and Deleted items map to mailbox codes on this device. Tombstones, missing MOV siblings, and unidentified `ZMESSAGEFILE` / `ZTRANSCRIPTDATA` must be reported rather than guessed. Bulk export and incremental archive ingest are complete on this device. Call history must be optional. No raw records or personal identifiers are retained in this repository.
+## M4 archive analysis on this device
+
+Same device, later December 2026. Counts are a snapshot, not a completeness guarantee.
+
+- Analysis of the 178-event archive finished `ok`. Result JSON stayed aggregate-only. Archive event count remained 178.
+- 83 live events had decoded transcripts and an observed sender. 95 tombstones had no sender, no transcript, and `tombstone_no_media`.
+- 74 live transcripts contained one distinct spoken callback number, mentioned one to four times, totaling 225 spoken-callback hits. 9 live transcripts contained no spoken callback. One leftover 9-digit span was labeled unparsed.
+- Observed sender digits did not match the spoken callback on any of the 74 live events that had a spoken callback. The two fields stayed separate.
+- Repeated-script clustering proposed 8 candidate clusters covering 40 live events. 43 live decoded events stayed unclustered. Exact-cluster count was 0. All 8 clusters remained unreviewed.
+- One 18-event candidate cluster chained scripts whose pairwise similarity fell below the 0.92 threshold. Candidate clusters are review proposals, not confirmed campaigns.
+- Manual accept/reject/split review was not applied on this device. Call history was not used.
+
+Conclusion: one authorized message can be resolved to audio and a decoded transcript without modifying Apple data. Live Phone Spam and Deleted items map to mailbox codes on this device. Tombstones, missing MOV siblings, and unidentified `ZMESSAGEFILE` / `ZTRANSCRIPTDATA` must be reported rather than guessed. Bulk export, incremental archive ingest, and a first archive analysis pass are complete on this device. Candidate clusters still need human review. Call history must be optional. No raw records or personal identifiers are retained in this repository.

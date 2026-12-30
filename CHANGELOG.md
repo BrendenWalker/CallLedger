@@ -11,4 +11,5 @@
 - M2 bulk export verified on one device, including a fresh post-cleanup export.
 - Incremental archive ingest from a completed M2 export, with synthetic identity, idempotence, and recovery tests.
 - M3 archive ingest verified on one device, including same-export re-ingest and one incremental voicemail.
-- No campaign analysis implementation yet.
+- Archive analysis for observed sender, spoken callbacks, repeated-script clusters, manual campaign review, and uncertainty labels.
+- M4 analysis verified on one device: 178 events, 83 live transcripts, 8 unreviewed candidate clusters.

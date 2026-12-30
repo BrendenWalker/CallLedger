@@ -6,7 +6,7 @@ CallLedger is an early-stage open-source project for local voicemail archival an
 
 ## Status
 
-M1 single-record proof, one-device review, M2 bulk export, and M3 archive ingest are in place on one authorized Mac. Live rows are located by `ZRECORDUUID`, copied read-only, and decoded from both observed transcript archive shapes. On that device, live mailbox 2 matched Phone Deleted. After Phone retained only unsolicited messages, bulk export copied 82 live rows and archive ingest stored 177 events. Re-ingest of the same export left those events unchanged. A later export with one additional voicemail added one event. Call history may be incomplete.
+M1 single-record proof, one-device review, M2 bulk export, and M3 archive ingest are in place on one authorized Mac. Live rows are located by `ZRECORDUUID`, copied read-only, and decoded from both observed transcript archive shapes. On that device, live mailbox 2 matched Phone Deleted. After Phone retained only unsolicited messages, bulk export copied 82 live rows and archive ingest stored 177 events. Re-ingest of the same export left those events unchanged. A later export with one additional voicemail added one event. M4 analysis ran on that archive: 83 live transcripts, spoken callbacks kept separate from observed sender, and 8 unreviewed candidate script clusters. Call history may be incomplete.
 
 ## Getting started
 
