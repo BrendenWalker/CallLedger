@@ -9,6 +9,16 @@ Single-device observation, December 2026. Aggregate counts are a snapshot, not a
 - Classification groups with deletion dates: mailbox 2/message 0: 25; mailbox 2/message 1: 19; both lack file and transcript type. Non-deletion groups: mailbox 2/message 0/MOV/plist: 95; 2/1/AMR/transcript: 12; 2/1/AMR/no transcript type: 11; 0/0/MOV/plist: 4; 1/1/AMR/no transcript type: 4; 2/1/AMR/plist: 4; 0/1/AMR/plist: 3. Enum meanings unverified.
 - The deletion-dated groups and null references suggest tombstones; direct row-level confirmation and UI mapping remain necessary. Deleted UI messages were playable, so do not equate deletion timestamp with UI mailbox state.
 - Call history: 37 records, 19 incoming candidates and 18 outgoing candidates, zero ZHASMESSAGE=1. Only one of 177 message call UUIDs matched normalized call unique IDs. Junk confidence 0 and verification status 4 throughout; filtering reason null throughout; trust scores 0:27, 4:7, 8:3. Meanings unverified.
-- Assuming Core Data epoch, both stores span portions of 2025–2026; timestamp conversion requires UI validation.
+- One later Phone comparison matched `ZDATECREATED` when read as a Core Data epoch minute. The same minute did not match a Unix timestamp. A second selected message was exported by Phone time alone.
 
-Conclusion: authorized database and asset access demonstrated; bulk extraction, transcript decoding, asset mapping and deleted recovery not yet demonstrated. Call history must be optional. No raw records or personal identifiers retained in this repository.
+## M1 single-record result
+
+Same device, later December 2026 snapshot. Counts moved after messages were removed in Phone, so they are not the census above.
+
+- 177 rows remained. 133 referenced rows had a `ZRECORDUUID` that named an asset. 44 deletion-dated rows did not. 126 distinct asset UUID filenames were indexed, totaling 240 files.
+- Sibling sets: `mov+plist` 92, `amr` 15, `amr+transcript` 12, `amr+plist` 4, `amr+mov+plist` 3.
+- Seven record UUIDs were each shared by two referenced mailbox 2 rows, message types 0 and 1, with unequal `ZMESSAGEFILE` values. Their sibling sets were the three `amr+mov+plist` UUIDs and the four `amr+plist` UUIDs.
+- Two mailbox 2 / message 0 MOV messages were copied read-only. Source and copy hashes matched. Phone playback matched both. Decoded `TUCaption` text matched Phone for both.
+- `ZMESSAGEFILE` stayed unidentified. `ZTRANSCRIPTDATA` stayed non-plist. Deleted-message recovery was not tested.
+
+Conclusion: one authorized message can be resolved to audio and a decoded transcript without modifying Apple data. Bulk export and deleted-message recovery are not demonstrated. Call history must be optional. No raw records or personal identifiers are retained in this repository.

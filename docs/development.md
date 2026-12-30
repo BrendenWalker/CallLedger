@@ -11,4 +11,4 @@ ruff format --check .
 pytest
 ```
 
-CI uses synthetic tests only and does not require macOS protected data. Dependency installation requires network access; runtime does not. Use standalone Terminal for authorized diagnostics, never an IDE agent. Review scripts before execution. Return only sanitized aggregate results. See cursor-handoff.md for the next task. Do not publish to PyPI until name availability and packaging are reviewed.
+CI uses synthetic tests only and does not require macOS protected data. Dependency installation requires network access; runtime does not. Use standalone Terminal for authorized diagnostics, never an IDE agent. Review `scripts/structural_probe.sh`, `scripts/single_export.sh`, and `scripts/decode_transcript.sh` before execution. Return only sanitized aggregate results or pass/fail. See cursor-handoff.md for the next task. Do not publish to PyPI until name availability and packaging are reviewed.

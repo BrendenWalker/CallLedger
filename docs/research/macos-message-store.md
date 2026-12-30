@@ -1,6 +1,6 @@
 # macOS message store
 
-Observed service: facetimemessagestored. Root: `~/Library/Group Containers/group.com.apple.FaceTime/com.apple.facetimemessagestored/Data Store/`. Primary SQLite database `FaceTimeMessageStore-local.sqlitedb`, companion `FaceTimeMessageStore-local-properties.sqlitedb`, WAL/SHM files, `Assets/`, `assetFile.cache`, support directories and temporary store. Phone process opened a UUID-named MOV in a two-character Assets subdirectory. Reference mapping unverified.
+Observed service: facetimemessagestored. Root: `~/Library/Group Containers/group.com.apple.FaceTime/com.apple.facetimemessagestored/Data Store/`. Primary SQLite database `FaceTimeMessageStore-local.sqlitedb`, companion `FaceTimeMessageStore-local-properties.sqlitedb`, WAL/SHM files, `Assets/`, `assetFile.cache`, support directories and temporary store. A live asset is `Assets/<first two hex digits of ZRECORDUUID>/<ZRECORDUUID>.<suffix>`. `ZMESSAGEFILE` is a separate 64-byte reference and is not the filename.
 
 Relevant observed columns in ZSTOREDMESSAGE:
 
@@ -11,3 +11,5 @@ Relevant observed columns in ZSTOREDMESSAGE:
 - BLOB: ZCALLUUID, ZCONVERSATIONID, ZRECORDUUID, ZREMINDERUUID, ZMESSAGEFILE, ZMESSAGETHUMBNAIL, ZSUMMARYDATA, ZTRANSCRIPT, ZTRANSCRIPTDATA
 
 ZLOCALMESSAGEPROPERTIES includes Z_PK, Z_ENT, Z_OPT, ZVOICEMAILID and ZRECORDUUID; zero rows in primary store at observation. Other tables include Core Data metadata, transactions and CloudKit mirroring metadata. Do not extract unrelated cloud metadata. Observed schema only, not an Apple API contract.
+
+`ZTRANSCRIPT` is an NSKeyedArchiver binary plist. Compared messages used an `NSArray` of `TUCaption` objects. `ZTRANSCRIPTDATA` was present and was not a plist. `assetFile.cache` contained asset UUID strings and did not contain the UUID stored in `ZMESSAGEFILE`.

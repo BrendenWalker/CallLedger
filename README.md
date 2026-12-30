@@ -6,7 +6,7 @@ CallLedger is an early-stage open-source project for local voicemail archival an
 
 ## Status
 
-Research/bootstrap only. Local database and media directory access has been demonstrated on macOS 26.6.2; recording-to-record mapping, transcript decoding and bulk export are not implemented. Deleted-message recovery is unproven. Call history may be incomplete.
+M1 single-record proof is in place on one authorized Mac. A live row can be selected by Phone time, its files located by `ZRECORDUUID`, and the original audio plus decoded transcript checked against Phone. Bulk export is not implemented. Deleted-message recovery is unproven. Call history may be incomplete.
 
 ## Getting started
 
