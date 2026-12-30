@@ -6,7 +6,7 @@ CallLedger is an early-stage open-source project for local voicemail archival an
 
 ## Status
 
-M1 single-record proof is in place on one authorized Mac. A live row can be selected by Phone time, its files located by `ZRECORDUUID`, and the original audio plus decoded transcript checked against Phone. Bulk export is not implemented. Deleted-message recovery is unproven. Call history may be incomplete.
+M1 single-record proof and one-device review are in place on one authorized Mac. A live row can be selected by Phone time, its files located by `ZRECORDUUID`, and the original audio plus decoded transcript checked against Phone. On that device, live mailbox 1 matched Spam and live mailbox 2 matched Deleted. Bulk export is not implemented. Deleted-message recovery is unproven. Call history may be incomplete.
 
 ## Getting started
 

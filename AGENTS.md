@@ -9,4 +9,4 @@ Read docs/cursor-handoff.md, docs/research/feasibility-assessment.md and docs/pr
 - Treat undocumented schemas and enum values as version-specific observations. Fail closed on unsupported schemas.
 - Keep acquisition separate from archive, analysis and reporting. Avoid speculative dependencies and features.
 - Use synthetic tests, run pytest and ruff, document decisions and report blockers. Do not commit or push without user instruction.
-- The single-record proof is done on one device. Do not start bulk export, deleted-message recovery, or a `ZMESSAGEFILE` decoder until the user asks.
+- The single-record proof and one-device review are done. Do not start bulk export, deleted-message recovery, or a `ZMESSAGEFILE` decoder until the user asks.

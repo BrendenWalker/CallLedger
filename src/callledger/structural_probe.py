@@ -12,8 +12,10 @@ Or, from a checkout:
 Stdout is aggregate JSON unless --output names a file outside this
 repository. The summary contains lengths, format classes, basename match
 counts, UUID-shape counts, sidecar match counts, keyed-archive key types,
-epoch buckets, and deletion crosses. The process does not decode media
-references.
+epoch buckets, deletion crosses, media-presence groups, opaque
+transcript-data structure, and shared record-UUID pair stats. Duration is
+bucketed. File type and transcript type are short codes or null. The
+process does not decode media references or emit transcript-data bytes.
 
 Optional --asset, --ui-time, and --ui-duration add a selected-file check.
 That check reports size, sibling suffixes, cache and reference hits, and
@@ -29,18 +31,25 @@ message has a row with a reference. Return the JSON and those two answers.
 from __future__ import annotations
 
 import argparse
+import bz2
+import gzip
 import json
+import lzma
+import math
 import os
 import plistlib
 import re
 import sqlite3
 import sys
 import uuid
+import zlib
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
 MAX_PLIST_BYTES = 1_048_576
+MAX_OPAQUE_BYTES = 1_048_576
+MAX_DECOMPRESSED_BYTES = 1_048_576
 MAX_CACHE_BYTES = 16_777_216
 CACHE_NAME = "assetFile.cache"
 UUID_SCAN_BYTES = 512
@@ -99,6 +108,9 @@ _WRITE_FAILED = "Probe failed. Summary file could not be written outside the rep
 _ARGS_FAILED = "Probe failed. Selected-asset arguments are incomplete."
 _UI_TIME_FORMAT = "%Y-%m-%d %H:%M"
 _DURATION_SLACK = 1.0
+_SHORT_DURATION = 3.0
+_SAFE_TYPE = re.compile(r"^[A-Za-z0-9._+-]{1,32}$")
+_MEDIA_COLUMNS = ("ZDURATION", "ZFILETYPE", "ZTRANSCRIPTTYPE")
 
 
 class ProbeReadError(Exception):
@@ -145,6 +157,24 @@ def classify_magic(blob: bytes) -> str:
     if blob.startswith(b"<?xml"):
         return "xml"
     return "opaque"
+
+
+def classify_opaque(blob: bytes) -> dict[str, object]:
+    """Classify one opaque blob. Bytes and decoded text stay out of the result."""
+    compressed = _compression_kind(blob)
+    inner = None
+    if compressed is not None:
+        inner_magic = _decompress_magic(blob, compressed)
+        inner = inner_magic
+    return {
+        "compression": compressed or "none",
+        "entropy": _entropy_bucket(blob),
+        "inner_magic": inner,
+        "magic": classify_magic(blob),
+        "prefix4": blob[:4].hex() if blob else "",
+        "printable": _printable_bucket(blob),
+        "utf8": _utf8_status(blob),
+    }
 
 
 def connect_readonly(db_path: Path) -> sqlite3.Connection:
@@ -649,12 +679,18 @@ def _summarize(
     suffixes: dict[bytes, set[str]],
 ) -> tuple[dict[str, object], set[bytes]]:
     _require_schema(connection)
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(ZSTOREDMESSAGE)").fetchall()}
+    media_columns = {name: name in columns for name in _MEDIA_COLUMNS}
     user_version = connection.execute("PRAGMA user_version").fetchone()
+    duration_sql = "ZDURATION" if media_columns["ZDURATION"] else "NULL"
+    filetype_sql = "ZFILETYPE" if media_columns["ZFILETYPE"] else "NULL"
+    transcript_type_sql = "ZTRANSCRIPTTYPE" if media_columns["ZTRANSCRIPTTYPE"] else "NULL"
     rows = connection.execute(
-        """
+        f"""
         SELECT ZMAILBOXTYPE, ZMESSAGETYPE, ZDATECREATED, ZDATEDELETED, ZDATEMODIFIED,
                ZMESSAGEFILE, ZTRANSCRIPT, ZTRANSCRIPTDATA, ZRECORDUUID, ZCALLUUID,
-               ZCONVERSATIONID, ZREMINDERUUID
+               ZCONVERSATIONID, ZREMINDERUUID, {duration_sql}, {filetype_sql},
+               {transcript_type_sql}
         FROM ZSTOREDMESSAGE
         """
     ).fetchall()
@@ -669,6 +705,16 @@ def _summarize(
         column: Counter({label: 0 for label in _EPOCH_LABELS}) for column in TIMESTAMP_COLUMNS
     }
     deletion: Counter[tuple[object, object, bool, bool]] = Counter()
+    media_presence: Counter[tuple[object, ...]] = Counter()
+    transcript_data_shape = _empty_opaque_shape()
+    transcript_presence = Counter(
+        {
+            "both_null": 0,
+            "both_present": 0,
+            "data_only": 0,
+            "transcript_only": 0,
+        }
+    )
     asset_ids = _ids_from_names(names)
     record_assets = {
         "asset_uuids": len(asset_ids),
@@ -686,7 +732,7 @@ def _summarize(
     matched_record_ids: set[bytes] = set()
     all_record_ids: set[bytes] = set()
     matching_row_counts: Counter[bytes] = Counter()
-    matching_groups: dict[bytes, list[tuple[object, object, bool, bytes | None, bytes | None]]] = {}
+    matching_groups: dict[bytes, list[tuple[object, ...]]] = {}
     for (
         mailbox,
         message,
@@ -700,6 +746,9 @@ def _summarize(
         call_uuid,
         conversation_uuid,
         reminder_uuid,
+        duration,
+        filetype,
+        transcript_type,
     ) in rows:
         _add_reference(media, names, references)
         _add_row_hits(media, record_uuid, call_uuid, row_hits)
@@ -712,11 +761,38 @@ def _summarize(
             reference_ids.add(reference_id)
         _add_plist(transcript, transcripts)
         _add_plist(data, transcript_data)
+        _add_opaque(
+            data,
+            transcript_data_shape,
+            record_uuid,
+            call_uuid,
+            conversation_uuid,
+            reminder_uuid,
+            reference_id,
+            asset_ids,
+        )
+        transcript_presence[_presence_pair(transcript, data)] += 1
         epochs["ZDATECREATED"][epoch_bucket(created)] += 1
         epochs["ZDATEDELETED"][epoch_bucket(deleted)] += 1
         epochs["ZDATEMODIFIED"][epoch_bucket(modified)] += 1
         deletion[
             (_raw_code(mailbox), _raw_code(message), deleted is not None, _has_bytes(media))
+        ] += 1
+        has_asset = isinstance(record_uuid, bytes) and record_uuid in asset_ids
+        media_presence[
+            (
+                _raw_code(mailbox),
+                _raw_code(message),
+                deleted is not None,
+                _has_bytes(media),
+                has_asset,
+                _has_bytes(transcript),
+                _has_bytes(data),
+                _type_code(filetype, media_columns["ZFILETYPE"]),
+                _type_code(transcript_type, media_columns["ZTRANSCRIPTTYPE"]),
+                _duration_bucket(duration, media_columns["ZDURATION"]),
+                _row_suffix_set(record_uuid, suffixes, asset_ids),
+            )
         ] += 1
         if isinstance(record_uuid, bytes) and len(record_uuid) == 16:
             all_record_ids.add(record_uuid)
@@ -737,6 +813,13 @@ def _summarize(
                     _has_bytes(media),
                     media if isinstance(media, bytes) else None,
                     reference_id,
+                    duration,
+                    created,
+                    modified,
+                    call_uuid if isinstance(call_uuid, bytes) else None,
+                    _type_code(filetype, media_columns["ZFILETYPE"]),
+                    _has_bytes(transcript),
+                    _has_bytes(data),
                 )
             )
     record_assets["asset_uuids_matching_record_be"] = len(matched_record_ids)
@@ -764,6 +847,7 @@ def _summarize(
         "reference_pattern": dict(patterns),
         "transcript": _finish_plists(transcripts),
         "transcript_data": _finish_plists(transcript_data),
+        "transcript_data_shape": _finish_opaque_shape(transcript_data_shape, transcript_presence),
         "epoch_in_2020_2030": {column: dict(epochs[column]) for column in TIMESTAMP_COLUMNS},
         "deletion_cross": [
             {
@@ -777,6 +861,7 @@ def _summarize(
                 deletion.items(), key=_deletion_sort
             )
         ],
+        "media_presence": _finish_media_presence(media_columns, media_presence),
     }
     return summary, reference_ids
 
@@ -874,24 +959,34 @@ def _uuid_bytes_equal_le(value: object, target: bytes) -> bool:
 
 
 def _repeated_record_summary(
-    groups: dict[bytes, list[tuple[object, object, bool, bytes | None, bytes | None]]],
+    groups: dict[bytes, list[tuple[object, ...]]],
     suffixes: dict[bytes, set[str]],
 ) -> dict[str, object]:
     repeated = [(record_id, rows) for record_id, rows in groups.items() if len(rows) > 1]
     mailbox_sets: Counter[str] = Counter()
     message_sets: Counter[str] = Counter()
     suffix_sets: Counter[str] = Counter()
+    filetype_sets: Counter[str] = Counter()
     same_mailbox = 0
     same_message = 0
     all_referenced = 0
     equal_files = 0
     equal_reference_uuids = 0
+    same_duration = 0
+    same_created = 0
+    same_modified = 0
+    same_call_uuid = 0
+    same_filetype = 0
+    both_have_transcript = 0
+    both_have_transcript_data = 0
     for record_id, rows in repeated:
         mailboxes = {str(row[0]) for row in rows}
         messages = {str(row[1]) for row in rows}
+        filetypes = {str(row[9]) for row in rows}
         suffix_sets["+".join(sorted(suffixes.get(record_id, ()))) or "none"] += 1
         mailbox_sets["+".join(sorted(mailboxes))] += 1
         message_sets["+".join(sorted(messages))] += 1
+        filetype_sets["+".join(sorted(filetypes))] += 1
         same_mailbox += int(len(mailboxes) == 1)
         same_message += int(len(messages) == 1)
         all_referenced += int(all(row[2] for row in rows))
@@ -899,18 +994,38 @@ def _repeated_record_summary(
         equal_files += int(len(files) == 1 and None not in files)
         reference_ids = {row[4] for row in rows}
         equal_reference_uuids += int(len(reference_ids) == 1 and None not in reference_ids)
+        same_duration += int(_all_equal(row[5] for row in rows))
+        same_created += int(_all_equal(row[6] for row in rows))
+        same_modified += int(_all_equal(row[7] for row in rows))
+        same_call_uuid += int(_all_equal(row[8] for row in rows) and rows[0][8] is not None)
+        same_filetype += int(len(filetypes) == 1)
+        both_have_transcript += int(all(row[10] for row in rows))
+        both_have_transcript_data += int(all(row[11] for row in rows))
     return {
         "all_equal_message_file": equal_files,
         "all_equal_reference_uuid": equal_reference_uuids,
         "all_have_reference": all_referenced,
+        "all_have_transcript": both_have_transcript,
+        "all_have_transcript_data": both_have_transcript_data,
+        "all_same_call_uuid": same_call_uuid,
+        "all_same_created": same_created,
+        "all_same_duration": same_duration,
+        "all_same_filetype": same_filetype,
         "all_same_mailbox": same_mailbox,
         "all_same_message": same_message,
+        "all_same_modified": same_modified,
         "count": len(repeated),
+        "filetype_sets": dict(filetype_sets),
         "mailbox_sets": dict(mailbox_sets),
         "message_sets": dict(message_sets),
         "rows": sum(len(rows) for _record_id, rows in repeated),
         "suffix_sets": dict(suffix_sets),
     }
+
+
+def _all_equal(values) -> bool:
+    items = list(values)
+    return bool(items) and all(item == items[0] for item in items)
 
 
 def _add_record_asset(
@@ -958,6 +1073,142 @@ def _duration_matches(value: object, expected: float) -> bool:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return False
     return abs(float(value) - expected) <= _DURATION_SLACK
+
+
+def _duration_bucket(value: object, present: bool) -> str:
+    if not present:
+        return "absent"
+    if value is None:
+        return "null"
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return "unreadable"
+    number = float(value)
+    if not math.isfinite(number):
+        return "unreadable"
+    if number < 0:
+        return "negative"
+    if number == 0:
+        return "zero"
+    if number <= _SHORT_DURATION:
+        return "short_le_3"
+    return "longer"
+
+
+def _type_code(value: object, present: bool) -> str | None:
+    if not present:
+        return "absent"
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        return "other"
+    text = value.strip()
+    if not text:
+        return "empty"
+    if _SAFE_TYPE.fullmatch(text) is None:
+        return "other"
+    return text.lower()
+
+
+def _row_suffix_set(
+    record_uuid: object, suffixes: dict[bytes, set[str]], asset_ids: set[bytes]
+) -> str:
+    if not isinstance(record_uuid, bytes) or record_uuid not in asset_ids:
+        return "none"
+    return "+".join(sorted(suffixes.get(record_uuid, ()))) or "none"
+
+
+def _finish_media_presence(
+    columns: dict[str, bool], groups: Counter[tuple[object, ...]]
+) -> dict[str, object]:
+    rows = [
+        {
+            "deletion_date": deletion_date,
+            "duration": duration,
+            "filetype": filetype,
+            "has_asset": has_asset,
+            "has_reference": has_reference,
+            "has_transcript": has_transcript,
+            "has_transcript_data": has_transcript_data,
+            "mailbox": mailbox,
+            "message": message,
+            "records": count,
+            "suffix_set": suffix_set,
+            "transcript_type": transcript_type,
+        }
+        for (
+            mailbox,
+            message,
+            deletion_date,
+            has_reference,
+            has_asset,
+            has_transcript,
+            has_transcript_data,
+            filetype,
+            transcript_type,
+            duration,
+            suffix_set,
+        ), count in sorted(groups.items(), key=_media_presence_sort)
+    ]
+    return {
+        "columns": columns,
+        "focus": {
+            "deletion_dated": _focus_counts(rows, lambda row: bool(row["deletion_date"])),
+            "live_amr_without_transcript_type": _focus_counts(
+                rows,
+                lambda row: (
+                    not row["deletion_date"]
+                    and row["filetype"] == "amr"
+                    and row["transcript_type"] is None
+                ),
+            ),
+            "live_without_transcript_type": _focus_counts(
+                rows,
+                lambda row: not row["deletion_date"] and row["transcript_type"] is None,
+            ),
+        },
+        "groups": rows,
+    }
+
+
+def _focus_counts(rows: list[dict[str, object]], match) -> dict[str, object]:
+    selected = [row for row in rows if match(row)]
+    duration: Counter[str] = Counter()
+    filetype: Counter[str] = Counter()
+    transcript_type: Counter[str] = Counter()
+    mailbox: Counter[str] = Counter()
+    message: Counter[str] = Counter()
+    suffix_set: Counter[str] = Counter()
+    records = 0
+    has_asset = 0
+    has_reference = 0
+    has_transcript = 0
+    has_transcript_data = 0
+    for row in selected:
+        count = int(row["records"])
+        records += count
+        duration[str(row["duration"])] += count
+        filetype[str(row["filetype"])] += count
+        transcript_type[str(row["transcript_type"])] += count
+        mailbox[str(row["mailbox"])] += count
+        message[str(row["message"])] += count
+        suffix_set[str(row["suffix_set"])] += count
+        has_asset += count * int(bool(row["has_asset"]))
+        has_reference += count * int(bool(row["has_reference"]))
+        has_transcript += count * int(bool(row["has_transcript"]))
+        has_transcript_data += count * int(bool(row["has_transcript_data"]))
+    return {
+        "duration": dict(duration),
+        "filetype": dict(filetype),
+        "has_asset": has_asset,
+        "has_reference": has_reference,
+        "has_transcript": has_transcript,
+        "has_transcript_data": has_transcript_data,
+        "mailbox": dict(mailbox),
+        "message": dict(message),
+        "records": records,
+        "suffix_set": dict(suffix_set),
+        "transcript_type": dict(transcript_type),
+    }
 
 
 def _blob_kind(value: object) -> str:
@@ -1241,6 +1492,167 @@ def _uuid_string_counts(blob: bytes) -> dict[str, int]:
         "utf16": len(utf16_hits),
         "utf16_unique": len(set(utf16_hits)),
     }
+
+
+def _empty_opaque_shape() -> dict[str, object]:
+    return {
+        "asset_uuid_hits": 0,
+        "call_uuid_hits": 0,
+        "compression": Counter(),
+        "conversation_uuid_hits": 0,
+        "entropy": Counter(),
+        "inner_magic": Counter(),
+        "magic": Counter(),
+        "oversize": 0,
+        "prefix4": Counter(),
+        "printable": Counter(),
+        "record_uuid_hits": 0,
+        "reference_uuid_hits": 0,
+        "reminder_uuid_hits": 0,
+        "rows": 0,
+        "unexpected_storage": 0,
+        "utf8": Counter(),
+    }
+
+
+def _add_opaque(
+    value: object,
+    acc: dict[str, object],
+    record_uuid: object,
+    call_uuid: object,
+    conversation_uuid: object,
+    reminder_uuid: object,
+    reference_id: bytes | None,
+    asset_ids: set[bytes],
+) -> None:
+    if value is None:
+        return
+    if not isinstance(value, bytes):
+        acc["unexpected_storage"] += 1  # type: ignore[operator]
+        return
+    acc["rows"] += 1  # type: ignore[operator]
+    if len(value) > MAX_OPAQUE_BYTES:
+        acc["oversize"] += 1  # type: ignore[operator]
+        return
+    classified = classify_opaque(value)
+    for key in ("compression", "entropy", "magic", "printable", "utf8"):
+        bucket: Counter[str] = acc[key]  # type: ignore[assignment]
+        bucket[str(classified[key])] += 1
+    prefix: Counter[str] = acc["prefix4"]  # type: ignore[assignment]
+    prefix[str(classified["prefix4"])] += 1
+    if classified["inner_magic"] is not None:
+        inner: Counter[str] = acc["inner_magic"]  # type: ignore[assignment]
+        inner[str(classified["inner_magic"])] += 1
+    acc["record_uuid_hits"] += int(_blob_has_uuid(value, record_uuid))  # type: ignore[operator]
+    acc["call_uuid_hits"] += int(_blob_has_uuid(value, call_uuid))  # type: ignore[operator]
+    acc["conversation_uuid_hits"] += int(_blob_has_uuid(value, conversation_uuid))  # type: ignore[operator]
+    acc["reminder_uuid_hits"] += int(_blob_has_uuid(value, reminder_uuid))  # type: ignore[operator]
+    acc["reference_uuid_hits"] += int(_blob_has_uuid(value, reference_id))  # type: ignore[operator]
+    acc["asset_uuid_hits"] += int(any(_blob_has_uuid(value, asset_id) for asset_id in asset_ids))  # type: ignore[operator]
+
+
+def _finish_opaque_shape(acc: dict[str, object], presence: Counter[str]) -> dict[str, object]:
+    prefixes: Counter[str] = acc["prefix4"]  # type: ignore[assignment]
+    return {
+        "asset_uuid_hits": acc["asset_uuid_hits"],
+        "call_uuid_hits": acc["call_uuid_hits"],
+        "compression": dict(acc["compression"]),  # type: ignore[arg-type]
+        "conversation_uuid_hits": acc["conversation_uuid_hits"],
+        "distinct_prefix4": len(prefixes),
+        "entropy": dict(acc["entropy"]),  # type: ignore[arg-type]
+        "inner_magic": dict(acc["inner_magic"]),  # type: ignore[arg-type]
+        "magic": dict(acc["magic"]),  # type: ignore[arg-type]
+        "oversize": acc["oversize"],
+        "presence": dict(presence),
+        "printable": dict(acc["printable"]),  # type: ignore[arg-type]
+        "record_uuid_hits": acc["record_uuid_hits"],
+        "reference_uuid_hits": acc["reference_uuid_hits"],
+        "reminder_uuid_hits": acc["reminder_uuid_hits"],
+        "rows": acc["rows"],
+        "unexpected_storage": acc["unexpected_storage"],
+        "utf8": dict(acc["utf8"]),  # type: ignore[arg-type]
+    }
+
+
+def _presence_pair(transcript: object, data: object) -> str:
+    has_transcript = _has_bytes(transcript)
+    has_data = _has_bytes(data)
+    if has_transcript and has_data:
+        return "both_present"
+    if has_transcript:
+        return "transcript_only"
+    if has_data:
+        return "data_only"
+    return "both_null"
+
+
+def _compression_kind(blob: bytes) -> str | None:
+    if blob.startswith(b"\x1f\x8b"):
+        return "gzip"
+    if blob.startswith((b"\x78\x01", b"\x78\x9c", b"\x78\xda")):
+        return "zlib"
+    if blob.startswith(b"BZh"):
+        return "bz2"
+    if blob.startswith(b"\xfd7zXZ\x00"):
+        return "lzma"
+    return None
+
+
+def _decompress_magic(blob: bytes, kind: str) -> str:
+    try:
+        if kind == "gzip":
+            decoded = gzip.decompress(blob)
+        elif kind == "zlib":
+            decoded = zlib.decompress(blob)
+        elif kind == "bz2":
+            decoded = bz2.decompress(blob)
+        elif kind == "lzma":
+            decoded = lzma.decompress(blob)
+        else:
+            return "unsupported"
+    except (OSError, EOFError, lzma.LZMAError, zlib.error):
+        return "decompress_error"
+    if len(decoded) > MAX_DECOMPRESSED_BYTES:
+        return "oversize"
+    return classify_magic(decoded)
+
+
+def _entropy_bucket(blob: bytes) -> str:
+    if not blob:
+        return "empty"
+    counts = Counter(blob)
+    entropy = -sum((count / len(blob)) * math.log2(count / len(blob)) for count in counts.values())
+    if entropy < 3:
+        return "low"
+    if entropy < 6:
+        return "medium"
+    return "high"
+
+
+def _printable_bucket(blob: bytes) -> str:
+    if not blob:
+        return "empty"
+    printable = sum(32 <= byte <= 126 or byte in (9, 10, 13) for byte in blob)
+    ratio = printable / len(blob)
+    if ratio < 0.3:
+        return "low"
+    if ratio < 0.8:
+        return "medium"
+    return "high"
+
+
+def _utf8_status(blob: bytes) -> str:
+    try:
+        blob.decode("utf-8")
+    except UnicodeDecodeError:
+        return "no"
+    return "yes"
+
+
+def _blob_has_uuid(blob: bytes, value: object) -> bool:
+    if not isinstance(value, bytes) or len(value) != 16 or value == b"\x00" * 16:
+        return False
+    return any(form in blob for form in _uuid_needles(value))
 
 
 def _require_schema(connection: sqlite3.Connection) -> None:
@@ -1588,6 +2000,37 @@ def _deletion_sort(item: tuple[tuple[object, object, bool, bool], int]) -> tuple
         str(message),
         has_deletion,
         has_reference,
+    )
+
+
+def _media_presence_sort(item: tuple[tuple[object, ...], int]) -> tuple[object, ...]:
+    (
+        mailbox,
+        message,
+        deletion_date,
+        has_reference,
+        has_asset,
+        has_transcript,
+        has_transcript_data,
+        filetype,
+        transcript_type,
+        duration,
+        suffix_set,
+    ) = item[0]
+    return (
+        mailbox is None,
+        str(mailbox),
+        message is None,
+        str(message),
+        deletion_date,
+        has_reference,
+        has_asset,
+        has_transcript,
+        has_transcript_data,
+        str(filetype),
+        str(transcript_type),
+        str(duration),
+        str(suffix_set),
     )
 
 

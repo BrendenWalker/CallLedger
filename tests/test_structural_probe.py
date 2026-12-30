@@ -3,6 +3,7 @@ import plistlib
 import sqlite3
 import stat
 import uuid
+import zlib
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -965,11 +966,280 @@ def test_repeated_record_uuid_counts_hide_identifiers(tmp_path: Path):
         "all_equal_message_file": 0,
         "all_equal_reference_uuid": 0,
         "all_have_reference": 1,
+        "all_have_transcript": 0,
+        "all_have_transcript_data": 0,
+        "all_same_call_uuid": 0,
+        "all_same_created": 1,
+        "all_same_duration": 1,
+        "all_same_filetype": 1,
         "all_same_mailbox": 1,
         "all_same_message": 0,
+        "all_same_modified": 1,
         "count": 1,
+        "filetype_sets": {"absent": 1},
         "mailbox_sets": {"2": 1},
         "message_sets": {"0+1": 1},
         "rows": 2,
         "suffix_sets": {"mov": 1},
     }
+
+
+def test_media_presence_buckets_duration_and_hides_identifiers(tmp_path: Path):
+    live = uuid.uuid4()
+    empty = uuid.uuid4()
+    assets = tmp_path / "Assets"
+    (assets / live.hex[:2]).mkdir(parents=True)
+    (assets / empty.hex[:2]).mkdir(parents=True)
+    (assets / live.hex[:2] / f"{live}.mov").write_bytes(b"not-audio")
+    (assets / empty.hex[:2] / f"{empty}.amr").write_bytes(b"#!AMR\n")
+    created = datetime(2024, 6, 15, tzinfo=UTC).timestamp() - 978_307_200
+    transcript = plistlib.dumps({"text": LEAK, "confidence": 1}, fmt=plistlib.FMT_BINARY)
+    db_path = tmp_path / "store.sqlite"
+    connection = sqlite3.connect(db_path)
+    connection.execute(
+        """
+        CREATE TABLE ZSTOREDMESSAGE (
+            ZMAILBOXTYPE INTEGER,
+            ZMESSAGETYPE INTEGER,
+            ZDATECREATED REAL,
+            ZDATEDELETED REAL,
+            ZDATEMODIFIED REAL,
+            ZDURATION REAL,
+            ZFILETYPE TEXT,
+            ZTRANSCRIPTTYPE TEXT,
+            ZMESSAGEFILE BLOB,
+            ZTRANSCRIPT BLOB,
+            ZTRANSCRIPTDATA BLOB,
+            ZFROM TEXT,
+            ZRECORDUUID BLOB,
+            ZCALLUUID BLOB,
+            ZCONVERSATIONID BLOB,
+            ZREMINDERUUID BLOB
+        )
+        """
+    )
+    rows = (
+        (2, 0, None, 18.4, "MOV", "plist", b"\x11" * 64, transcript, live.bytes, LEAK),
+        (2, 1, None, 1.2, "AMR", None, b"\x22" * 64, None, empty.bytes, LEAK),
+        (2, 0, created, 22.0, None, None, None, None, uuid.uuid4().bytes, LEAK),
+        (2, 1, created, 0.0, None, None, None, None, uuid.uuid4().bytes, LEAK),
+    )
+    for (
+        mailbox,
+        message,
+        deleted,
+        duration,
+        filetype,
+        transcript_type,
+        media,
+        blob,
+        record,
+        sender,
+    ) in rows:
+        connection.execute(
+            """
+            INSERT INTO ZSTOREDMESSAGE VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                mailbox,
+                message,
+                created,
+                deleted,
+                created,
+                duration,
+                filetype,
+                transcript_type,
+                media,
+                blob,
+                None,
+                sender,
+                record,
+                uuid.uuid4().bytes,
+                None,
+                None,
+            ),
+        )
+    connection.commit()
+    connection.close()
+
+    summary = summarize(db_path, assets)
+    rendered = json.dumps(summary, sort_keys=True)
+    presence = summary["media_presence"]
+    assert LEAK not in rendered
+    assert live.hex not in rendered
+    assert empty.hex not in rendered
+    assert str(live) not in rendered
+    assert "18.4" not in rendered
+    assert "22.0" not in rendered
+    assert presence["columns"] == {
+        "ZDURATION": True,
+        "ZFILETYPE": True,
+        "ZTRANSCRIPTTYPE": True,
+    }
+    assert presence["focus"]["deletion_dated"]["records"] == 2
+    assert presence["focus"]["deletion_dated"]["has_asset"] == 0
+    assert presence["focus"]["deletion_dated"]["has_transcript"] == 0
+    assert presence["focus"]["deletion_dated"]["duration"] == {"longer": 1, "zero": 1}
+    assert presence["focus"]["live_amr_without_transcript_type"] == {
+        "duration": {"short_le_3": 1},
+        "filetype": {"amr": 1},
+        "has_asset": 1,
+        "has_reference": 1,
+        "has_transcript": 0,
+        "has_transcript_data": 0,
+        "mailbox": {"2": 1},
+        "message": {"1": 1},
+        "records": 1,
+        "suffix_set": {"amr": 1},
+        "transcript_type": {"None": 1},
+    }
+    assert presence["focus"]["live_without_transcript_type"]["records"] == 1
+
+
+def test_transcript_data_shape_hides_bytes_and_counts_structure(tmp_path: Path):
+    planted = uuid.uuid4()
+    assets = tmp_path / "Assets" / planted.hex[:2]
+    assets.mkdir(parents=True)
+    (assets / f"{planted}.mov").write_bytes(b"not-audio")
+    payload = zlib.compress(b"bplist00" + LEAK.encode())
+    opaque = b"opaque-bytes" + planted.bytes
+    created = datetime(2024, 6, 15, tzinfo=UTC).timestamp() - 978_307_200
+    db_path = tmp_path / "store.sqlite"
+    connection = sqlite3.connect(db_path)
+    connection.execute(
+        """
+        CREATE TABLE ZSTOREDMESSAGE (
+            ZMAILBOXTYPE INTEGER,
+            ZMESSAGETYPE INTEGER,
+            ZDATECREATED REAL,
+            ZDATEDELETED REAL,
+            ZDATEMODIFIED REAL,
+            ZMESSAGEFILE BLOB,
+            ZTRANSCRIPT BLOB,
+            ZTRANSCRIPTDATA BLOB,
+            ZRECORDUUID BLOB,
+            ZCALLUUID BLOB,
+            ZCONVERSATIONID BLOB,
+            ZREMINDERUUID BLOB
+        )
+        """
+    )
+    connection.execute(
+        "INSERT INTO ZSTOREDMESSAGE VALUES (2, 0, ?, NULL, ?, ?, ?, ?, ?, ?, NULL, NULL)",
+        (
+            created,
+            created,
+            b"\x11" * 64,
+            b"bplist00-transcript",
+            opaque,
+            planted.bytes,
+            uuid.uuid4().bytes,
+        ),
+    )
+    connection.commit()
+    connection.close()
+
+    summary = summarize(db_path, tmp_path / "Assets")
+    rendered = json.dumps(summary, sort_keys=True)
+    shape = summary["transcript_data_shape"]
+    assert LEAK not in rendered
+    assert planted.hex not in rendered
+    assert payload.hex() not in rendered
+    assert "opaque-bytes" not in rendered
+    assert "bplist00" not in rendered
+    assert shape["rows"] == 1
+    assert shape["compression"] == {"none": 1}
+    assert shape["record_uuid_hits"] == 1
+    assert shape["presence"]["both_present"] == 1
+    assert shape["distinct_prefix4"] == 1
+
+    connection = sqlite3.connect(db_path)
+    connection.execute(
+        "UPDATE ZSTOREDMESSAGE SET ZTRANSCRIPTDATA = ?",
+        (payload,),
+    )
+    connection.commit()
+    connection.close()
+    compressed = summarize(db_path, tmp_path / "Assets")["transcript_data_shape"]
+    compressed_rendered = json.dumps(compressed, sort_keys=True)
+    assert LEAK not in compressed_rendered
+    assert compressed["compression"] == {"zlib": 1}
+    assert compressed["inner_magic"] == {"bplist": 1}
+
+
+def test_shared_record_pair_stats_hide_identifiers(tmp_path: Path):
+    planted = uuid.uuid4()
+    call = uuid.uuid4()
+    assets = tmp_path / "Assets" / planted.hex[:2]
+    assets.mkdir(parents=True)
+    (assets / f"{planted}.mov").write_bytes(b"not-audio")
+    (assets / f"{planted}.amr").write_bytes(b"#!AMR\n")
+    (assets / f"{planted}.plist").write_bytes(b"bplist00")
+    created = datetime(2024, 6, 15, tzinfo=UTC).timestamp() - 978_307_200
+    transcript = plistlib.dumps({"text": LEAK}, fmt=plistlib.FMT_BINARY)
+    db_path = tmp_path / "store.sqlite"
+    connection = sqlite3.connect(db_path)
+    connection.execute(
+        """
+        CREATE TABLE ZSTOREDMESSAGE (
+            ZMAILBOXTYPE INTEGER,
+            ZMESSAGETYPE INTEGER,
+            ZDATECREATED REAL,
+            ZDATEDELETED REAL,
+            ZDATEMODIFIED REAL,
+            ZDURATION REAL,
+            ZFILETYPE TEXT,
+            ZTRANSCRIPTTYPE TEXT,
+            ZMESSAGEFILE BLOB,
+            ZTRANSCRIPT BLOB,
+            ZTRANSCRIPTDATA BLOB,
+            ZRECORDUUID BLOB,
+            ZCALLUUID BLOB,
+            ZCONVERSATIONID BLOB,
+            ZREMINDERUUID BLOB
+        )
+        """
+    )
+    for message, filetype, media in ((0, "MOV", b"\x11" * 64), (1, "AMR", b"\x22" * 64)):
+        connection.execute(
+            """
+            INSERT INTO ZSTOREDMESSAGE VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                2,
+                message,
+                created,
+                None,
+                created,
+                12.5,
+                filetype,
+                "plist",
+                media,
+                transcript,
+                b"opaque-data",
+                planted.bytes,
+                call.bytes,
+                None,
+                None,
+            ),
+        )
+    connection.commit()
+    connection.close()
+
+    summary = summarize(db_path, tmp_path / "Assets")
+    rendered = json.dumps(summary, sort_keys=True)
+    repeated = summary["record_uuid_assets"]["repeated_record_uuids"]
+    assert LEAK not in rendered
+    assert planted.hex not in rendered
+    assert call.hex not in rendered
+    assert "12.5" not in rendered
+    assert "opaque-data" not in rendered
+    assert repeated["count"] == 1
+    assert repeated["all_same_call_uuid"] == 1
+    assert repeated["all_same_created"] == 1
+    assert repeated["all_same_duration"] == 1
+    assert repeated["all_same_filetype"] == 0
+    assert repeated["all_have_transcript"] == 1
+    assert repeated["all_have_transcript_data"] == 1
+    assert repeated["filetype_sets"] == {"amr+mov": 1}
+    assert repeated["suffix_sets"] == {"amr+mov+plist": 1}

@@ -12,4 +12,6 @@ Relevant observed columns in ZSTOREDMESSAGE:
 
 ZLOCALMESSAGEPROPERTIES includes Z_PK, Z_ENT, Z_OPT, ZVOICEMAILID and ZRECORDUUID; zero rows in primary store at observation. Other tables include Core Data metadata, transactions and CloudKit mirroring metadata. Do not extract unrelated cloud metadata. Observed schema only, not an Apple API contract.
 
-`ZTRANSCRIPT` is an NSKeyedArchiver binary plist. Compared messages used an `NSArray` of `TUCaption` objects. `ZTRANSCRIPTDATA` was present and was not a plist. `assetFile.cache` contained asset UUID strings and did not contain the UUID stored in `ZMESSAGEFILE`.
+`ZTRANSCRIPT` is an NSKeyedArchiver binary plist. Compared messages used an `NSArray` of `TUCaption` objects. `ZTRANSCRIPTDATA` was present exactly when `ZTRANSCRIPT` was present. It was not a plist or a gzip/zlib/bz2/lzma stream, and it contained no same-row UUID or asset UUID. `assetFile.cache` contained asset UUID strings and did not contain the UUID stored in `ZMESSAGEFILE`.
+
+On this device, live `ZMAILBOXTYPE` 1 matched Phone Spam and live `ZMAILBOXTYPE` 2 matched Phone Deleted. `ZDATEDELETED` marked tombstones that Phone did not list. Message type 0 rows used MOV filetypes. Message type 1 rows used AMR filetypes. Seven record UUIDs named both a message 0 row and a message 1 row for the same call UUID.

@@ -9,4 +9,4 @@
 | M4 analysis | Callback extraction, repeated scripts, manual campaign review and uncertainty labels |
 | M5 reporting | Redacted CSV/JSON and human-readable campaign packages; manual submission only |
 
-M1's single-record gate was met on one device. Do not implement M2 until that review explicitly continues. Release numbers and packaging channels are deferred.
+M1's single-record gate and one-device review are complete. M2 has not started. When it starts, export live referenced rows, report tombstones and missing assets, decode `ZTRANSCRIPT` when present, and treat each shared record UUID as one file set for two rows. Release numbers and packaging channels are deferred.

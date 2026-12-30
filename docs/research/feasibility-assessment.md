@@ -6,8 +6,8 @@ Single-device observation, December 2026. Aggregate counts are a snapshot, not a
 - 133 non-null 64-byte ZMESSAGEFILE BLOBs; 44 null. 118 ZTRANSCRIPT BLOBs (415–2715 bytes), all binary plists; 118 ZTRANSCRIPTDATA BLOBs (40–4358 bytes), encoding unresolved. ZSUMMARYDATA null throughout.
 - All 177 record and call UUIDs are 16-byte BLOBs.
 - Asset directory approximately 56 MB: 93 MOV, 33 AMR, 99 plist, 12 transcript files. File inspection identified 111 binary plists, 93 QuickTime containers and 33 AMR files. Counts do not establish one-to-one mapping.
-- Classification groups with deletion dates: mailbox 2/message 0: 25; mailbox 2/message 1: 19; both lack file and transcript type. Non-deletion groups: mailbox 2/message 0/MOV/plist: 95; 2/1/AMR/transcript: 12; 2/1/AMR/no transcript type: 11; 0/0/MOV/plist: 4; 1/1/AMR/no transcript type: 4; 2/1/AMR/plist: 4; 0/1/AMR/plist: 3. Enum meanings unverified.
-- The deletion-dated groups and null references suggest tombstones; direct row-level confirmation and UI mapping remain necessary. Deleted UI messages were playable, so do not equate deletion timestamp with UI mailbox state.
+- Classification groups with deletion dates: mailbox 2/message 0: 25; mailbox 2/message 1: 19; both lack file and transcript type. Non-deletion groups: mailbox 2/message 0/MOV/plist: 95; 2/1/AMR/transcript: 12; 2/1/AMR/no transcript type: 11; 0/0/MOV/plist: 4; 1/1/AMR/no transcript type: 4; 2/1/AMR/plist: 4; 0/1/AMR/plist: 3. Enum meanings were unverified at this census.
+- The deletion-dated groups and null references suggested tombstones. Deleted UI messages were playable, so deletion timestamp was not equated with UI mailbox state. Later review on this device mapped live mailboxes and tombstones; see below.
 - Call history: 37 records, 19 incoming candidates and 18 outgoing candidates, zero ZHASMESSAGE=1. Only one of 177 message call UUIDs matched normalized call unique IDs. Junk confidence 0 and verification status 4 throughout; filtering reason null throughout; trust scores 0:27, 4:7, 8:3. Meanings unverified.
 - One later Phone comparison matched `ZDATECREATED` when read as a Core Data epoch minute. The same minute did not match a Unix timestamp. A second selected message was exported by Phone time alone.
 
@@ -21,4 +21,15 @@ Same device, later December 2026 snapshot. Counts moved after messages were remo
 - Two mailbox 2 / message 0 MOV messages were copied read-only. Source and copy hashes matched. Phone playback matched both. Decoded `TUCaption` text matched Phone for both.
 - `ZMESSAGEFILE` stayed unidentified. `ZTRANSCRIPTDATA` stayed non-plist. Deleted-message recovery was not tested.
 
-Conclusion: one authorized message can be resolved to audio and a decoded transcript without modifying Apple data. Bulk export and deleted-message recovery are not demonstrated. Call history must be optional. No raw records or personal identifiers are retained in this repository.
+## M1 review result
+
+Same device, later December 2026 snapshot. Phone then listed 4 Spam items and 129 Deleted items, and no other voicemail category.
+
+- 177 rows remained: 133 live referenced rows and 44 deletion-dated tombstones.
+- Deletion-dated rows kept a duration: 41 longer than 3 seconds, 3 at most 3 seconds. File type and transcript type were empty. References, transcripts, `ZTRANSCRIPTDATA`, and assets were absent.
+- Live rows with no transcript type were all AMR-only: 11 mailbox 2 rows, all at most 3 seconds, and 4 mailbox 1 rows. Those 15 rows had assets and references, and no transcript blobs.
+- All 4 mailbox 1 rows matched the 4 Phone Spam items. Spot-checked mailbox 2 no-message rows matched Deleted items. The 129 live mailbox 2 rows match the 129 Deleted items. `ZDATEDELETED` is not the Phone Deleted mailbox.
+- `ZTRANSCRIPT` and `ZTRANSCRIPTDATA` were present together on 118 rows and absent together on 59 rows. The 118 data blobs were opaque, uncompressed by gzip/zlib/bz2/lzma, medium entropy, and free of same-row or asset UUIDs. One blob was valid UTF-8. Encoding remains unidentified.
+- Each of the seven shared record UUIDs joined one call UUID and one created time to a mailbox 2 message 0 / MOV row and a message 1 / AMR row. Both rows had transcripts. Durations, modified times, and `ZMESSAGEFILE` values differed. Three pairs kept `amr+mov+plist`. Four pairs kept only `amr+plist`.
+
+Conclusion: one authorized message can be resolved to audio and a decoded transcript without modifying Apple data. Live Phone Spam and Deleted items map to mailbox codes on this device. Tombstones, missing MOV siblings, and unidentified `ZMESSAGEFILE` / `ZTRANSCRIPTDATA` must be reported rather than guessed. Bulk export is not implemented. Call history must be optional. No raw records or personal identifiers are retained in this repository.
